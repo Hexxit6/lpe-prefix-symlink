@@ -1,0 +1,1318 @@
+<!doctype html>
+<html lang="en" data-scheme="mono" data-variant="docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="author" content="Matko Zlatić (@hexxit6_)">
+<title>Prefix symlink race to root</title>
+<link id="report-fonts-pc1" rel="preconnect" href="https://fonts.googleapis.com">
+<link id="report-fonts-pc2" rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link id="report-fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..600&amp;family=Geist+Mono:wght@400..600&amp;family=Inter:wght@400..600&amp;display=swap">
+<style id="report-css">
+/* security-report-html · scheme=mono variant=docs · rebuild with scripts/build.py */
+:root {
+  --font-display: "Archivo", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --display-stretch: 88%;
+  --display-weight: 460;
+  --display-tracking: -0.012em;
+  --fs-body: 15px;  --lh-body: 1.85;
+  --fs-lead: 17px;
+  --fs-sm: 13px;    --fs-xs: 12px;   --fs-label: 11px;
+  --fs-h1: 36px;    --fs-h2: 26px;   --fs-h3: 19px;   --fs-h4: 15px;
+  --toc-w: 248px;  --map-w: 104px;  --content-w: 46rem;
+  --doc-pad-x: 40px; --doc-pad-top: 56px;
+  --section-gap: 64px;
+  --pad: 20px;
+  --radius: 2px;
+  --tick: 7px;
+}
+[data-sev="critical"] { --sev: var(--sev-critical);}
+[data-sev="high"] { --sev: var(--sev-high);}
+[data-sev="medium"] { --sev: var(--sev-medium);}
+[data-sev="low"] { --sev: var(--sev-low);}
+[data-sev="info"] { --sev: var(--sev-info);}
+[data-sev] {
+  --sev-bg:   color-mix(in oklab, var(--sev) 13%, var(--bg));
+  --sev-line: color-mix(in oklab, var(--sev) 40%, var(--bg));
+  --sev-ink:  color-mix(in oklab, var(--sev) 64%, var(--text-1));
+}
+[data-kind="note"] { --kind: var(--note);}
+[data-kind="warn"] { --kind: var(--warn);}
+[data-kind="danger"] { --kind: var(--bad);}
+[data-kind="ok"] { --kind: var(--ok);}
+[data-kind="idea"] { --kind: var(--idea);}
+[data-status="open"],
+[data-status="fail"] { --st: var(--bad);}
+[data-status="fixed"],
+[data-status="pass"] { --st: var(--ok);}
+[data-status="partial"],
+[data-status="warn"] { --st: var(--warn);}
+[data-status="accepted"] { --st: var(--note);}
+[data-status="retest"],
+[data-status="na"] { --st: var(--text-3);}
+*,
+*::before,
+*::after { box-sizing: border-box;}
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  scroll-behavior: smooth;
+}
+:root,
+[data-scheme] { color: var(--text-2);}
+[data-scheme]:not(:root) { background-color: var(--bg);}
+body {
+  margin: 0;
+  background: var(--bg-1);
+  color: var(--text-2);
+  font: 400 var(--fs-body)/var(--lh-body) var(--font-sans);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+}
+::selection { background: var(--mark); color: var(--mark-text);}
+img,
+svg,
+video { max-width: 100%;}
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px;}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;}
+.ticks,
+.frame,
+.finding,
+.callout,
+.chain > li,
+.doc-hero,
+.switcher,
+.diagram { position: relative;}
+.ticks::before,
+.frame::before,
+.finding::before,
+.callout::before,
+.chain > li::before,
+.doc-hero::before,
+.toc a.is-active::before,
+.steps > li::after,
+.switcher::before,
+.minimap-view::before,
+.diagram::before {
+  --c: var(--line-strong);
+  --t: var(--tick);
+  content: ""; position: absolute; inset: -1px; z-index: 1; pointer-events: none;
+  background:
+    linear-gradient(var(--c) 0 0) left  top    / var(--t) 1px no-repeat,
+    linear-gradient(var(--c) 0 0) left  top    / 1px var(--t) no-repeat,
+    linear-gradient(var(--c) 0 0) right top    / var(--t) 1px no-repeat,
+    linear-gradient(var(--c) 0 0) right top    / 1px var(--t) no-repeat,
+    linear-gradient(var(--c) 0 0) left  bottom / var(--t) 1px no-repeat,
+    linear-gradient(var(--c) 0 0) left  bottom / 1px var(--t) no-repeat,
+    linear-gradient(var(--c) 0 0) right bottom / var(--t) 1px no-repeat,
+    linear-gradient(var(--c) 0 0) right bottom / 1px var(--t) no-repeat;
+}
+.doc-hero::before { display: none;}
+.finding > * + *::after,
+.doc-hero > * + *::after {
+  --c: var(--line-strong);
+  content: ""; position: absolute; left: -1px; right: -1px; top: -7px; height: 13px;
+  z-index: 1; pointer-events: none;
+  background:
+    linear-gradient(var(--c) 0 0) 0    0   / 1px 100% no-repeat,
+    linear-gradient(var(--c) 0 0) 0    6px / var(--tick) 1px no-repeat,
+    linear-gradient(var(--c) 0 0) 100% 0   / 1px 100% no-repeat,
+    linear-gradient(var(--c) 0 0) 100% 6px / var(--tick) 1px no-repeat;
+}
+.doc-hero > * + *::after { display: none;}
+mark {
+  background: var(--mark); color: var(--mark-text);
+  padding: 0 .1em; margin: 0 -.02em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.layout {
+  display: grid; grid-template-columns: var(--toc-w) minmax(0, 1fr) var(--map-w);
+  max-width: 1520px; margin: 0 auto;
+}
+.layout > .toc { grid-column: 1; grid-row: 1;}
+.layout > .doc { grid-column: 2; grid-row: 1;}
+.layout > .minimap { grid-column: 3; grid-row: 1;}
+.toc {
+  position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; scrollbar-width: thin;
+  padding: 30px 18px 32px 20px; background: var(--bg-1); font-size: var(--fs-sm); line-height: 1.45;
+}
+.toc-title {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 12px;
+  font: 500 var(--fs-label)/1.3 var(--font-mono); letter-spacing: .02em; color: var(--text-3);
+}
+.toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line);}
+.toc ol ol { border: 0; margin: 2px 0 4px;}
+.toc a {
+  position: relative; display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  margin-left: -1px; padding: 5px 8px 5px 13px; border-left: 1px solid transparent;
+  color: var(--text-3); text-decoration: none; font-size: 13.5px; line-height: 1.4;
+}
+.toc a > .dot { align-self: center;}
+.toc ol ol a { padding-left: 25px; font-size: 13px;}
+.toc a:hover { color: var(--text-1);}
+.toc a.is-active {
+  color: var(--text-1); font-weight: 500; border-left: 2px solid var(--line-strong); padding-left: 12px;
+  background-image: repeating-linear-gradient(315deg, transparent 0 5px, var(--hatch) 5px 6px);
+}
+.toc a.is-active::before { inset: 0 0 0 -2px; --t: 5px;}
+.toc ol ol a.is-active { padding-left: 24px;}
+.minimap {
+  position: sticky; top: 0; align-self: start; height: 100vh; z-index: 2;
+  background: var(--bg-1); cursor: pointer; user-select: none; touch-action: none;
+}
+.minimap-canvas {
+  position: absolute; display: block; background: var(--bg); outline: 1px solid var(--line);
+  image-rendering: crisp-edges; image-rendering: pixelated;
+}
+.minimap-view {
+  position: absolute; top: 0; left: 5px; right: 5px; height: 0; pointer-events: none;
+  border: 1px solid var(--line);
+  background-color: color-mix(in oklab, var(--text-1) 5%, transparent);
+  background-image: repeating-linear-gradient(315deg, transparent 0 3px, var(--hatch) 3px 4px);
+}
+.minimap-view::before { --t: 5px;}
+.minimap:hover .minimap-view,
+.minimap.is-dragging .minimap-view { border-color: var(--line-strong);}
+.minimap-tip {
+  position: absolute; top: 0; right: calc(100% + 8px); max-width: 280px; margin-top: -12px; padding: 4px 8px;
+  background: var(--bg); border: 1px solid var(--line); box-shadow: var(--shadow);
+  font: 500 var(--fs-label)/1.4 var(--font-mono); color: var(--text-1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; opacity: 0;
+}
+.minimap-tip.is-on { opacity: 1;}
+.minimap.is-dragging .minimap-tip { opacity: 0;}
+.doc {
+  min-width: 0;
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 40px 40px;
+  border-inline: 1px solid var(--line);
+  padding: var(--doc-pad-top) max(var(--doc-pad-x), calc((100% - var(--content-w)) / 2)) 96px;
+}
+:where(.doc) h1,
+:where(.doc) h2,
+:where(.doc) h3 {
+  font-family: var(--font-display); font-weight: var(--display-weight);
+  font-stretch: var(--display-stretch); letter-spacing: var(--display-tracking);
+  color: var(--text-1); text-wrap: balance;
+}
+:where(.doc) h1 { font-size: var(--fs-h1); line-height: 1.1; margin: 0 0 16px;}
+:where(.doc) h2 { font-size: var(--fs-h2); line-height: 1.2; margin: var(--section-gap) 0 16px;}
+:where(.doc) h3 { font-size: var(--fs-h3); line-height: 1.3; margin: 36px 0 10px;}
+:where(.doc) h4 { font: 600 var(--fs-h4)/1.4 var(--font-sans); color: var(--text-1); margin: 28px 0 8px;}
+:where(.doc) [id] { scroll-margin-top: 20px;}
+:where(.doc) p,
+:where(.doc) ul,
+:where(.doc) ol,
+:where(.doc) dl,
+:where(.doc) blockquote { margin: 0 0 16px;}
+:where(.doc) ul { padding-left: 26px; list-style: square;}
+:where(.doc) ol { padding-left: 26px;}
+:where(.doc) li { margin: 6px 0; padding-left: 4px;}
+:where(.doc) li::marker { color: var(--text-3);}
+:where(.doc) strong,
+:where(.doc) b { color: var(--text-1); font-weight: 550;}
+:where(.doc) a { color: var(--link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;}
+:where(.doc) a:hover { text-decoration-thickness: 2px;}
+:where(.doc) hr {
+  border: 0; height: 1px; margin: 40px 0;
+  background: repeating-linear-gradient(to right, var(--line-dash) 0 4px, transparent 4px 8px);
+}
+:where(.doc) blockquote { border-left: 2px solid var(--line-strong); padding: 2px 0 2px 16px; color: var(--text-2);}
+.doc-hero + section > h2:first-child { margin-top: var(--first-gap, 48px);}
+.lead { font-size: var(--fs-lead); line-height: 1.6; color: var(--text-3);}
+.label,
+:where(.doc) h5 {
+  display: block; margin: 0 0 8px; font: 500 var(--fs-label)/1.3 var(--font-mono);
+  color: var(--text-3); letter-spacing: .02em;
+}
+.muted { color: var(--text-3);}
+.doc-hero { display: flex; flex-direction: column;}
+.doc-hero > .hero-main { order: 1;}
+.doc-hero > .stat-strip { order: 2; margin-top: 28px;}
+.doc-hero > .hero-meta { order: 3; margin-top: 12px;}
+.hero-main {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: center;
+  grid-template-areas: "crumbs actions" "label label" "title title" "lead lead";
+}
+.hero-main > .label { grid-area: label; margin-top: 18px;}
+.hero-main > h1 { grid-area: title;}
+.hero-main > .lead { grid-area: lead; margin: 0;}
+.stat-strip {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; row-gap: 4px;
+  padding: 9px 16px; margin: 0; list-style: none;
+  border: 1px solid var(--line); background: var(--bg);
+  font-size: 15px; line-height: 1.4; color: var(--text-3);
+}
+.stat-strip > * { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 0;}
+.stat-strip > * + *::before {
+  content: ""; width: 3px; height: 3px; border-radius: 50%; background: var(--text-1); margin: 0 18px;
+}
+.stat-strip b { color: var(--text-1); font-weight: 600;}
+.stat-strip .dot { margin-right: 2px;}
+.btn {
+  display: inline-flex; align-items: center; gap: 10px; height: 30px; padding: 0 5px 0 10px;
+  font: 450 var(--fs-sm)/1 var(--font-sans); color: var(--text-1); text-decoration: none; white-space: nowrap;
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow); cursor: pointer;
+}
+:where(.doc) a.btn { color: var(--text-1); text-decoration: none;}
+.btn:hover { border-color: var(--line-strong);}
+.btn:not(:has(kbd)) { padding-right: 10px;}
+.btn kbd,
+kbd.key {
+  display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 4px;
+  font: 500 var(--fs-label)/1 var(--font-mono); color: var(--text-2);
+  background: var(--bg-2); border: 1px solid var(--line); border-radius: 2px;
+}
+.btn-primary,
+:where(.doc) a.btn-primary { background: var(--bg-inverse); color: var(--text-inverse); border-color: var(--bg-inverse);}
+.btn-primary kbd { background: color-mix(in oklab, var(--text-inverse) 16%, transparent); border-color: transparent; color: var(--text-inverse);}
+.pill {
+  display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px;
+  border: 1px solid var(--line); background: var(--bg); border-radius: var(--radius);
+  font-size: var(--fs-sm); color: var(--text-1); white-space: nowrap; box-shadow: var(--shadow);
+}
+.dot { display: inline-block; flex: none; width: 7px; height: 7px; background: var(--sev, var(--st, var(--accent)));}
+.dot.round { border-radius: 50%;}
+.chip {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 26px; padding: 2px 8px;
+  border: 1px solid var(--line); background: var(--bg); border-radius: var(--radius);
+  font-size: var(--fs-sm); line-height: 1.3; color: var(--text-1);
+}
+.chip[data-sev] { border-color: var(--sev-line);}
+.tag {
+  display: inline-block; padding: 3px 6px; vertical-align: .12em;
+  font: 500 10px/1 var(--font-mono); letter-spacing: .02em;
+  background: var(--mark); color: var(--mark-text);
+}
+.sev {
+  display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 7px;
+  font: 500 var(--fs-label)/1 var(--font-mono); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap;
+  color: var(--sev-ink); background: var(--sev-bg); border: 1px solid var(--sev-line); border-radius: 2px;
+  vertical-align: .1em;
+}
+.sev::before { content: ""; width: 6px; height: 6px; background: var(--sev); flex: none;}
+.status {
+  display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 7px;
+  font: 500 var(--fs-label)/1 var(--font-mono); letter-spacing: .02em; white-space: nowrap;
+  color: var(--text-2); background: var(--bg); border: 1px solid var(--line); border-radius: 2px;
+  vertical-align: .1em;
+}
+.status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--st, var(--text-3)); flex: none;}
+.frame { border: 1px solid var(--line); background: var(--bg); padding: var(--pad); margin: 24px 0;}
+.frame > :last-child { margin-bottom: 0;}
+.card { border: 1px solid var(--line); background: var(--bg); padding: 16px 16px 18px; min-width: 0;}
+.card > .label { margin-bottom: 10px;}
+.card h4 { margin: 0 0 6px; font: 500 15px/1.35 var(--font-sans); color: var(--text-1);}
+.card p:not(.label) { margin: 0 0 8px; font-size: 14px; line-height: 1.5; color: var(--text-3);}
+.card p.label { margin: 0 0 8px;}
+.card > :last-child { margin-bottom: 0;}
+.kv {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  margin: 0 0 20px; border: 1px solid var(--line); background: var(--bg);
+}
+.kv > div { min-width: 0; padding: 10px 14px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0 -1px -1px 0;}
+.kv dt { margin: 0 0 3px; font: 500 var(--fs-label)/1.3 var(--font-mono); color: var(--text-3); letter-spacing: .02em;}
+.kv dd { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text-1); overflow-wrap: anywhere;}
+.kv dd code { padding: 0; border: 0; background: none; font-size: 12.5px; line-height: 1.5;}
+.sevcount {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 24px 0 12px; border: 1px solid var(--line); background: var(--bg);
+}
+.sevcount > * { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 12px; border-right: 1px solid var(--line); margin-right: -1px; min-width: 0;}
+.sevcount b { font: var(--display-weight) 42px/1 var(--font-display); font-stretch: var(--display-stretch); color: var(--text-1);}
+.sevcount span {
+  display: flex; align-items: center; gap: 7px;
+  font: 500 var(--fs-label)/1.2 var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--sev-ink, var(--text-3));
+}
+.sevcount span::before { content: ""; width: 7px; height: 7px; background: var(--sev, var(--text-3)); flex: none;}
+.sevbar { display: flex; gap: 2px; height: 8px; margin: 12px 0 24px;}
+.sevbar > span { flex: var(--n, 1) 1 0; min-width: 3px; background: var(--sev, var(--text-3));}
+.finding { border: 1px solid var(--line); background: var(--bg); margin: 32px 0 40px;}
+.finding::after { content: ""; position: absolute; top: 12px; right: 12px; width: 7px; height: 7px; background: var(--sev, var(--text-3));}
+.finding > * { position: relative;}
+.finding > * + * { border-top: 1px solid var(--line);}
+.finding-head { padding: 18px calc(var(--pad) + 14px) 16px var(--pad);}
+.doc .finding-head h3 { margin: 0; font-size: 22px; line-height: 1.25;}
+.finding > .kv { margin: 0; border: 0; background: transparent;}
+.finding > .kv > div { border-bottom: 0; margin-bottom: 0;}
+:where(.doc) :not(pre) > code,
+:where(.doc) kbd:not(.key) {
+  font: 400 .84em/1 var(--font-mono); padding: .14em .32em; border-radius: 4px;
+  background: var(--bg-2); border: 1px solid var(--line); color: var(--text-1);
+  font-variant-ligatures: none; overflow-wrap: anywhere;
+}
+:where(.doc) pre,
+.codeblock pre {
+  margin: 0 0 20px; padding: 14px 16px; overflow-x: auto; tab-size: 2; white-space: pre;
+  background: var(--code-bg); color: var(--code-text);
+  border: 1px solid var(--code-line); border-radius: var(--radius);
+  font: 400 12.5px/1.7 var(--font-mono); font-variant-ligatures: none;
+}
+:where(.doc) pre code { font: inherit; color: inherit; background: none; border: 0; padding: 0;}
+.codeblock { margin: 0 0 20px; border: 1px solid var(--code-line); background: var(--code-bg); border-radius: var(--radius);}
+.doc .codeblock pre { margin: 0; border: 0; border-radius: 0;}
+.code-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 7px 12px 7px 14px; border-bottom: 1px solid var(--code-line);
+  font: 500 var(--fs-label)/1.3 var(--font-mono); color: var(--text-3);
+}
+.code-head b { color: var(--code-text); font-weight: 500;}
+pre .k { color: var(--syn-kw);}
+pre .s { color: var(--syn-str);}
+pre .f { color: var(--syn-fn);}
+pre .n { color: var(--syn-num);}
+pre .c { color: var(--syn-cm);}
+pre .add { color: var(--ok);}
+pre mark { padding: 0 .15em;}
+:where(.doc) table {
+  width: 100%; margin: 20px 0 24px; border-collapse: collapse; background: var(--bg);
+  font-size: var(--fs-sm); line-height: 1.5; font-variant-numeric: tabular-nums;
+}
+:where(.doc) th,
+:where(.doc) td { border: 1px solid var(--line); padding: 8px 12px; text-align: left; vertical-align: top;}
+:where(.doc) thead th { background: var(--bg-1); color: var(--text-1); font-weight: 500;}
+:where(.doc) tbody th { color: var(--text-1); font-weight: 500;}
+:where(.doc) td { color: var(--text-2);}
+:where(.doc) table caption { caption-side: bottom; text-align: left; padding-top: 8px; font: 400 var(--fs-label)/1.5 var(--font-mono); color: var(--text-3);}
+:where(.doc) table a { overflow-wrap: break-word;}
+:where(.doc) td:first-child > a:only-child { white-space: nowrap;}
+.callout {
+  margin: 24px 0; padding: 14px 18px 4px; border: 1px solid var(--line);
+  background-color: var(--bg);
+  background-image: repeating-linear-gradient(315deg, transparent 0 5px, color-mix(in oklab, var(--kind, var(--text-3)) 14%, transparent) 5px 6px);
+  color: var(--text-1);
+}
+.callout-title {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 8px;
+  font: 500 var(--fs-label)/1.2 var(--font-mono); letter-spacing: .06em; text-transform: uppercase;
+  color: color-mix(in oklab, var(--kind, var(--text-3)) 64%, var(--text-1));
+}
+.callout-title::before { content: ""; width: 7px; height: 7px; background: var(--kind, var(--text-3)); flex: none;}
+.callout p,
+.callout ul,
+.callout ol { margin: 0 0 10px;}
+.callout p:not(.callout-title) { color: var(--text-1);}
+.steps { list-style: none; counter-reset: step; margin: 24px 0 24px 14px; padding: 0 0 0 30px; border-left: 1px solid var(--line);}
+.doc .steps > li { position: relative; counter-increment: step; margin: 0; padding: 1px 0 18px;}
+.doc .steps > li:last-child { padding-bottom: 2px;}
+.steps > li::before {
+  content: counter(step); position: absolute; left: -45px; top: 0; width: 28px; height: 28px;
+  display: grid; place-items: center; background: var(--bg); border: 1px solid var(--line);
+  font: 500 var(--fs-xs)/1 var(--font-mono); color: var(--text-1);
+}
+.steps > li::after { inset: auto; left: -45px; top: 0; width: 28px; height: 28px; --t: 6px;}
+.steps > li > :last-child { margin-bottom: 0;}
+.steps > li > p:first-child { margin-top: 0;}
+.chain { list-style: none; display: flex; gap: 30px; margin: 28px 0; padding: 0;}
+.doc .chain > li {
+  flex: 1 1 0; min-width: 0; margin: 0; padding: 12px 14px 12px;
+  display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); background: var(--bg);
+}
+.chain > li > .label { margin: 0; padding-right: 12px;}
+.chain > li > b { font: var(--display-weight) 19px/1.2 var(--font-display); font-stretch: var(--display-stretch); color: var(--text-1);}
+.chain > li > small { margin-top: auto; font: 400 var(--fs-label)/1.5 var(--font-mono); color: var(--text-3);}
+.chain > li > .dot { position: absolute; top: 9px; right: 9px;}
+.chain > li:not(:last-child)::after {
+  content: ""; position: absolute; top: 50%; left: calc(100% + 1px); width: 29px; height: 7px; margin-top: -3.5px;
+  background: var(--line-strong);
+  -webkit-mask: linear-gradient(#000 0 0) 0 50% / calc(100% - 6px) 1px no-repeat,
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 7'%3E%3Cpath d='M0 0L6 3.5L0 7z'/%3E%3C/svg%3E") 100% 50% / 6px 7px no-repeat;
+          mask: linear-gradient(#000 0 0) 0 50% / calc(100% - 6px) 1px no-repeat,
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 7'%3E%3Cpath d='M0 0L6 3.5L0 7z'/%3E%3C/svg%3E") 100% 50% / 6px 7px no-repeat;
+}
+.meter { display: grid; grid-template-columns: minmax(120px, 30%) minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; margin: 16px 0 24px; font-size: var(--fs-sm);}
+.meter > .bar { height: 8px; background: var(--bg-2); border: 1px solid var(--line); position: relative;}
+.meter > .bar > i { position: absolute; inset: -1px auto -1px -1px; width: calc(var(--v, 0) * 1%); background: var(--sev, var(--st, var(--line-strong)));}
+.diagram {
+  margin: 28px 0; padding: 22px 20px 12px; border: 1px solid var(--line);
+  background-color: var(--bg);
+  background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px), linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.diagram-svg { overflow-x: auto;}
+.diagram-svg > svg { display: block; max-width: 100%; height: auto; margin: 0 auto;}
+.diagram figcaption {
+  margin: 14px -20px 0; padding: 9px 20px 0; border-top: 1px solid var(--line);
+  font: 400 var(--fs-label)/1.5 var(--font-mono); color: var(--text-3);
+}
+[data-ascii]:where(:not(html)) { position: relative; isolation: isolate;}
+.ascii-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none;
+  object-fit: cover; object-position: top right;
+}
+.doc { position: relative; isolation: isolate;}
+.ascii-hero { position: absolute; top: 0; left: 0; right: 0; height: 560px; z-index: -1; pointer-events: none;}
+.finding-head { isolation: isolate;}
+.ascii-corner { position: absolute; top: 0; right: 0; width: min(48%, 320px); height: 100%; z-index: -1; pointer-events: none;}
+.doc:has(> .ascii-hero) .doc-hero::after { display: none;}
+details.disclosure { border: 1px solid var(--line); background: var(--bg); margin: 0 0 10px;}
+details.disclosure > summary {
+  list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 11px 16px; color: var(--text-1); font-size: 14px; line-height: 1.4;
+}
+details.disclosure > summary::-webkit-details-marker { display: none;}
+details.disclosure > summary::after { content: "+"; font: 400 16px/1 var(--font-mono); color: var(--text-3);}
+details.disclosure[open] > summary { border-bottom: 1px solid var(--line);}
+details.disclosure[open] > summary::after { content: "\2212";}
+details.disclosure > :not(summary) { margin-left: 16px; margin-right: 16px;}
+details.disclosure > summary + * { margin-top: 14px;}
+details.disclosure > :last-child:not(summary) { margin-bottom: 14px;}
+.figure { margin: 24px 0;}
+.figure img { display: block; border: 1px solid var(--line);}
+.figure figcaption { margin-top: 8px; font: 400 var(--fs-label)/1.5 var(--font-mono); color: var(--text-3);}
+.placeholder {
+  display: grid; place-items: center; aspect-ratio: 16 / 7; border: 1px solid var(--line);
+  background-color: var(--bg-1);
+  background-image: repeating-linear-gradient(315deg, transparent 0 5px, var(--hatch) 5px 6px);
+  font: 400 var(--fs-xs)/1.4 var(--font-mono); color: var(--text-3); text-align: center; padding: 16px;
+}
+.doc-footer {
+  max-width: 1520px; margin: 0 auto; padding: 18px 24px;
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px;
+  border-top: 1px solid var(--line); background: var(--bg-1);
+  font: 400 var(--fs-label)/1.6 var(--font-mono); color: var(--text-3);
+}
+.doc-footer a { color: var(--text-2);}
+@media screen and (max-width: 960px) {
+html:root { --toc-w: 0px;}
+.toc { display: none;}
+}
+@media screen and (max-width: 860px) {
+html:root { --map-w: 0px; --doc-pad-x: 18px; --doc-pad-top: 28px; --fs-h1: 30px; --fs-h2: 23px;}
+.minimap { display: none;}
+.doc { border-inline: 0;}
+.hero-main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "crumbs" "actions" "label" "title" "lead";}
+.sevcount { grid-template-columns: repeat(3, minmax(0, 1fr));}
+.sevcount > * { border-bottom: 1px solid var(--line); margin-bottom: -1px;}
+.chain { flex-direction: column; gap: 24px;}
+.chain > li:not(:last-child)::after {
+    top: calc(100% + 1px); left: 50%; width: 7px; height: 23px; margin: 0 0 0 -3.5px;
+    -webkit-mask: linear-gradient(#000 0 0) 50% 0 / 1px calc(100% - 6px) no-repeat,
+                  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 6'%3E%3Cpath d='M0 0L7 0L3.5 6z'/%3E%3C/svg%3E") 50% 100% / 7px 6px no-repeat;
+            mask: linear-gradient(#000 0 0) 50% 0 / 1px calc(100% - 6px) no-repeat,
+                  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 6'%3E%3Cpath d='M0 0L7 0L3.5 6z'/%3E%3C/svg%3E") 50% 100% / 7px 6px no-repeat;
+}
+.stat-strip > * + *::before { margin: 0 10px;}
+}
+[data-scheme="mono"] {
+  color-scheme: light;
+  --bg: #ffffff;          --bg-1: #f3f3f3;        --bg-2: #e9e9e9;
+  --bg-inverse: #111111;  --text-inverse: #ffffff;
+  --text-1: #111111;      --text-2: #2e2e2e;      --text-3: #5f5f5f;      --text-4: #9d9d9d;
+  --line: #cfcfcf;        --line-dash: #b9b9b9;   --line-strong: #111111;
+  --link: #111111;
+  --mark: #e0e0e0;        --mark-text: #111111;
+  --accent: #111111;
+  --hatch: rgba(0, 0, 0, .13);
+  --grid: rgba(0, 0, 0, .035);
+  --ascii: #5f5f5f;
+  --code-bg: #f3f3f3;     --code-line: #cfcfcf;   --code-text: #111111;
+  --syn-kw: #111111;      --syn-str: #484848;     --syn-fn: #111111;      --syn-num: #111111;   --syn-cm: #6e6e6e;
+  --sev-critical: #000000; --sev-high: #3a3a3a;   --sev-medium: #6a6a6a;  --sev-low: #969696;   --sev-info: #a6a6a6;
+  --ok: #111111;          --warn: #555555;        --bad: #000000;         --note: #333333;      --idea: #333333;
+  --shadow: none;
+}
+[data-variant="docs"] {
+  --content-w: 46rem;
+  --toc-w: 248px;
+  --map-w: 104px;
+}
+[data-variant="docs"] .doc-hero > .stat-strip { justify-content: flex-start;}
+.print-contents { display: none;}
+@page { size: A4; margin: 17mm 16mm 17mm; }
+@media print {
+html:root {
+    --toc-w: 0px; --map-w: 0px; --doc-pad-x: 0px; --doc-pad-top: 0px; --section-gap: 0px; --first-gap: 0px;
+    --fs-body: 9.6pt; --lh-body: 1.6; --fs-lead: 11pt;
+    --fs-sm: 8.6pt; --fs-xs: 8pt; --fs-label: 7.2pt;
+    --fs-h1: 26pt; --fs-h2: 17pt; --fs-h3: 12.5pt; --fs-h4: 10pt;
+    --pad: 13px;
+}
+html,
+body { background: var(--bg) !important;}
+.toc,
+.minimap,
+.switcher { display: none !important;}
+.layout { display: block; max-width: none;}
+.doc { padding: 0 !important; border: 0 !important; background-image: none !important;}
+.doc-footer { max-width: none; margin-top: 28px; padding: 10px 0 0; background: none;}
+:where(.doc) h2,
+:where(.doc) h3,
+:where(.doc) h4,
+.finding-head,
+.code-head,
+.callout-title { break-after: avoid;}
+pre,
+.kv,
+.callout,
+.sevcount,
+.sevbar,
+.chain,
+.card,
+.figure,
+.diagram,
+.steps > li,
+.meter,
+tr { break-inside: avoid;}
+.finding-head,
+.finding > .kv { break-inside: avoid;}
+p,
+li,
+dd { orphans: 3; widows: 3;}
+thead { display: table-header-group;}
+:where(.doc) pre,
+.doc .codeblock pre { white-space: pre-wrap; word-break: break-all; overflow: visible; font-size: 7.6pt; line-height: 1.55;}
+.diagram-svg { overflow: visible;}
+:where(.doc) a { text-decoration-color: color-mix(in oklab, var(--link) 40%, transparent);}
+details.disclosure > summary::after,
+details.disclosure[open] > summary::after { content: none;}
+[data-print="break-before"] { break-before: page;}
+.finding { margin: 22px 0 26px;}
+.ascii-hero { height: 128mm !important;}
+.ascii-canvas { opacity: .999;}
+.doc .finding-head h3 { font-size: 13.5pt;}
+:root:not([data-variant="brief"]) .doc-hero { min-height: 252mm; break-after: page;}
+:root:not([data-variant="brief"]) .doc-hero > .hero-main { flex: 1 0 auto; align-content: start;}
+:root:not([data-variant="brief"]) .hero-main > .label { margin-top: 64mm;}
+:root:not([data-variant="brief"]) .doc-hero h1 { font-size: 30pt; line-height: 1.06; max-width: 15em; margin-bottom: 14px;}
+:root:not([data-variant="brief"]) .doc-hero .lead { font-size: 11.5pt; max-width: 36em;}
+:root:not([data-variant="brief"]) .doc-hero > .stat-strip { margin-top: 24px; justify-content: flex-start;}
+:root:not([data-variant="brief"]) .doc-hero > .hero-meta { grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));}
+[data-variant="landing"] .doc-hero > .hero-main { align-content: center;}
+[data-variant="landing"] .hero-main > .label { margin-top: 0;}
+:root:not([data-variant="brief"]) .print-contents { display: block; break-after: page; padding-top: 2mm;}
+.pc-title {
+    margin: 0 0 18px; padding-bottom: 10px; border-bottom: 1px solid var(--line-strong);
+    font: var(--display-weight) 22pt/1.1 var(--font-display); font-stretch: var(--display-stretch); color: var(--text-1);
+}
+.pc-list,
+.pc-list ol { list-style: none; margin: 0; padding: 0;}
+.pc-list > li { border-bottom: 1px solid var(--line);}
+.pc-list a { display: flex; align-items: baseline; gap: 10px; padding: 7px 0; color: var(--text-1); text-decoration: none;}
+.pc-num { min-width: 2.6em; font: 500 var(--fs-label)/1 var(--font-mono); color: var(--text-3); letter-spacing: .04em;}
+.pc-text { font: var(--display-weight) 12.5pt/1.3 var(--font-display); font-stretch: var(--display-stretch);}
+.pc-fill { flex: 1 1 auto; min-width: 12px; border-bottom: 1px dotted var(--line-dash); transform: translateY(-3px);}
+.pc-page { min-width: 2em; text-align: right; font: 500 8.6pt/1 var(--font-mono); color: var(--text-1);}
+.pc-list ol { padding: 0 0 7px calc(2.6em + 10px);}
+.pc-list ol a { padding: 2.5px 0; gap: 8px; align-items: center;}
+.pc-list ol .pc-text { font: 400 9pt/1.35 var(--font-sans); color: var(--text-2);}
+.pc-list ol .dot { margin-right: 2px;}
+.pc-list ol .pc-page { font-size: 8pt; color: var(--text-3);}
+main.doc { counter-reset: psec;}
+:root:not([data-variant="brief"]) main.doc > section { break-before: page;}
+:root:not([data-variant="brief"]) main.doc > section > h2:first-child {
+    counter-increment: psec; margin: 0 0 18px; padding-bottom: 10px; border-bottom: 1px solid var(--line-strong);
+}
+:root:not([data-variant="brief"]) main.doc > section > h2:first-child::before {
+    content: counter(psec, decimal-leading-zero); display: block; margin-bottom: 8px;
+    font: 500 8pt/1 var(--font-mono); letter-spacing: .04em; color: var(--text-3);
+}
+}
+@page { size: A4; margin: 17mm 16mm 17mm; background: #ffffff;
+  @top-left { content: "Prefix symlink race to root · AccountsService"; font: 400 7pt/1.2 "Geist Mono", ui-monospace, monospace; color: #5f5f5f; letter-spacing: .02em; vertical-align: bottom; border-bottom: .5pt solid #cfcfcf; padding-bottom: 2.5mm; margin-bottom: 3mm; }
+  @top-right { content: "Confidential"; font: 400 7pt/1.2 "Geist Mono", ui-monospace, monospace; color: #5f5f5f; letter-spacing: .02em; vertical-align: bottom; text-align: right; border-bottom: .5pt solid #cfcfcf; padding-bottom: 2.5mm; margin-bottom: 3mm; }
+  @bottom-left { content: "v1.0 · 2026-11-21"; font: 400 7pt/1.2 "Geist Mono", ui-monospace, monospace; color: #5f5f5f; letter-spacing: .02em; vertical-align: top; border-top: .5pt solid #cfcfcf; padding-top: 2.5mm; margin-top: 3mm; }
+  @bottom-right { content: counter(page) " / " counter(pages); font: 400 7pt/1.2 "Geist Mono", ui-monospace, monospace; color: #5f5f5f; letter-spacing: .02em; vertical-align: top; text-align: right; border-top: .5pt solid #cfcfcf; padding-top: 2.5mm; margin-top: 3mm; }
+}
+@page :first { @top-left { content: none; border: 0; } @top-right { content: none; border: 0; } @bottom-left { content: none; border: 0; } @bottom-right { content: none; border: 0; } }
+</style>
+</head>
+<body>
+
+<div class="layout" id="top">
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-title">On this page</p>
+    <ol>
+      <li><a href="#summary">Executive summary</a></li>
+      <li><a href="#poc-run">Run the POC</a></li>
+      <li><a href="#background">Background knowledge</a></li>
+      <li><a href="#poc">Detailed explanation</a></li>
+      <li><a href="#execution">Execution order</a></li>
+    </ol>
+  </aside>
+
+  <main class="doc">
+    <div class="ascii-hero" data-ascii="hex" data-ascii-fade="right top" aria-hidden="true"></div>
+
+    <header class="doc-hero">
+      <div class="hero-main">
+        <p class="label">Local Privilege Escalation (LPE)</p>
+        <h1>Prefix symlink race to <mark>root</mark></h1>
+        <p class="lead">An unprivileged local user changes their own real name without a password, then a symlink race in usermod turns that string into a root-owned write to /etc/passwd.</p>
+      </div>
+      <dl class="kv hero-meta ticks">
+        <div><dt>target</dt><dd>accountsservice (26.27.3)</dd></div>
+        <div><dt>helper</dt><dd>usermod, shadow-utils (4.13)</dd></div>
+        <div><dt>access</dt><dd>local, no authentication</dd></div>
+        <div><dt>environment</dt><dd>latest Ubuntu 26.04, Kali 2026.3, Debian 13 (GNOME), Mint 22.3, possibly other distribustions as well, inclucing RHEL, but they weren't tested</dd></div>
+      </dl>
+    </header>
+    <nav class="print-contents" aria-hidden="true"><p class="pc-title">Contents</p><ol class="pc-list"><li><a href="#summary"><span class="pc-num">01</span><span class="pc-text">Executive summary</span><span class="pc-fill"></span><span class="pc-page" data-for="summary"></span></a></li><li><a href="#poc-run"><span class="pc-num">02</span><span class="pc-text">Run the POC</span><span class="pc-fill"></span><span class="pc-page" data-for="poc-run"></span></a></li><li><a href="#background"><span class="pc-num">03</span><span class="pc-text">Background knowledge</span><span class="pc-fill"></span><span class="pc-page" data-for="background"></span></a></li><li><a href="#poc"><span class="pc-num">04</span><span class="pc-text">Detailed explanation</span><span class="pc-fill"></span><span class="pc-page" data-for="poc"></span></a></li><li><a href="#execution"><span class="pc-num">05</span><span class="pc-text">Execution order at a glance</span><span class="pc-fill"></span><span class="pc-page" data-for="execution"></span></a></li></ol></nav>
+
+    <section id="summary">
+      <h2>Executive <mark>summary</mark></h2>
+      <p>AccountsService lets a local user change their own real name over D-Bus, and it does that by running <code>/usr/sbin/usermod</code> as root. The method is reachable through <code>change-own-user-data</code>, which the shipped policy sets to <code>allow_any=yes</code>. The only validation on the name is a comma check. A value like <code>--prefix=/home/user/pfx</code> is therefore passed to <code>usermod</code> as the <code>-c</code> argument, with no password or polkit prompt.</p>
+      <p>The trick is that shadow-utils scans every element of <code>argv</code> for <code>--prefix=</code> before it parses its own options. The name is not in an option position, but <code>usermod</code> reads it as one anyway and builds the passwd path as <code>&lt;prefix&gt;/etc/passwd</code>. The prefix is a symlink owned by the attacker. <code>usermod</code> opens the fake database through it; an inotify watch on the fake passwd sees the second <code>IN_OPEN</code>, which is the database open that is later closed. The attacker then replaces the prefix with a symlink to <code>/</code>. The close path reuses the same path string for the backup, temp file, and rename, so the write lands on the real <code>/etc/passwd</code>. The fake database contains the real entries except the attacker's own, a million blank lines to widen the window, and the attacker's account at the end with uid 0 and gid 0.</p>
+      <p>The result is a root shell with the account's existing password. <code>/etc/shadow</code> is never touched, so the old hash still matches. The new uid 0 entry survives reboot, and the temp file is chowned from the fake database, which leaves <code>/etc/passwd</code> writable by the attacker's group. The chain worked on the first attempt in the lab and on a fully updated Kali Rolling system with the shipped systemd unit and its <code>SystemCallFilter=~@mount</code>. Prefix mode never calls <code>chroot</code>, so the filter does not cover the write. The fix is to reject a leading dash in the real name and, in shadow-utils, stop scanning <code>argv</code> for options and use fd-relative operations for the prefix.</p>
+    </section>
+
+    <section id="poc-run">
+      <h2>Run the <mark>POC</mark></h2>
+      <p>Run the following command in a bash shell as any user that has a password set:</p>
+      <div class="codeblock">
+        <div class="code-head"><b>bash</b></div>
+        <pre><code># run the exploit script
+python3 ./exploit.py
+
+# switch to the user you ran the exploit script to update UID/EID
+# we can also update or add a user to /etc/passwd because we are now the owner
+su user</code></pre>
+      </div>
+      <p>The separate <code>exploit-mint.py</code> exists because Mint and Debian accounts normally carry a GECOS such as <code>user,,,</code>, which AccountsService appends to the <code>-c</code> value, so the daemon resolves <code>/home/user/pfx,,,</code> instead of the comma-free <code>/home/user/pfx</code>; the Mint variant creates and flips the suffixed path while still sending <code>--prefix=/home/user/pfx</code> over D-Bus.</p>
+    </section>
+
+    <section id="background">
+      <h2>Background knowledge</h2>
+      <h3>A root D-Bus service</h3>
+      <p>AccountsService runs as root and owns the bus name <code>org.freedesktop.Accounts</code>. Each local account has an object such as <code>/org/freedesktop/Accounts/User1000</code>. The <code>SetRealName</code> method changes the real name, which is the first field of the GECOS comment in <code>/etc/passwd</code>. It is a normal D-Bus call. A local user can make it from a background process; no session or terminal is needed.</p>
+
+      <h3>The account databases are colon-separated records</h3>
+      <p><code>/etc/passwd</code> is world-readable and holds the account name, password placeholder, uid, gid, GECOS, home, and shell. <code>/etc/shadow</code> is root-only and holds the password hash. The two files are linked by the account name. If <code>/etc/passwd</code> maps a name to uid 0 but <code>/etc/shadow</code> still has that name's old hash, the user can log in with their old password and receive uid 0.</p>
+
+      <h3><code>usermod -c</code> writes the GECOS field</h3>
+      <p>AccountsService does not edit <code>/etc/passwd</code> directly. It runs <code>/usr/sbin/usermod</code> as root with <code>-c</code> and the caller's string. <code>usermod</code> is a shadow-utils program. It is normally a careful tool, but the caller's string is placed in an argument position that the program later re-reads.</p>
+
+      <h3><code>--prefix</code> is a path prefix, not a chroot</h3>
+      <p>shadow-utils has a <code>--prefix</code> option for operating on a mounted system image. It builds database paths as <code>prefix + "/etc/passwd"</code>. It does not call <code>chroot</code>. The final file is opened with <code>O_NOFOLLOW</code>, but the prefix is an intermediate path component. An intermediate symlink is followed.</p>
+
+      <h3>A symlink can be changed between calls</h3>
+      <p>A path name is not a stable reference to a file. Each operation resolves the name again. If the prefix is a symlink owned by the attacker, the database can be opened under one target and written under another. The open and the close are separated by the parse of a large fake database, which gives the attacker a wide window.</p>
+
+      <div class="callout" data-kind="note">
+        <p class="callout-title">Prior art</p>
+        <p>shadow-utils PR #731 (2023) described a related prefix race and added a privilege drop. That drop is a no-op when the caller is already root, as in the AccountsService child. This report covers the unauthenticated AccountsService path, the root-run helper, the <code>/etc/passwd</code> target, and the <code>@mount</code> filter bypass. It does not claim the prefix race itself as new.</p>
+      </div>
+    </section>
+
+    <section id="poc">
+      <h2>Detailed explanation</h2>
+      <h3>Step 1: the daemon lets the caller change their own name</h3>
+      <p>The attacker starts by finding the D-Bus object for their own account. The AccountsService method <code>FindUserByName</code> returns the object path, for example <code>/org/freedesktop/Accounts/User1000</code>. The attacker then calls <code>SetRealName</code> on that object.</p>
+
+      <p>In AccountsService’s <code>upstream/src/user.c</code>, <code>user_set_real_name()</code> first asks the D-Bus invocation for the caller’s uid:</p>
+
+<pre><code>if (!get_caller_uid (context, &amp;uid)) {
+        throw_error (context, ERROR_FAILED, "identifying caller failed");
+        return TRUE;
+}</code></pre>
+
+      <p>It then checks whether the target account’s uid is the caller’s uid. If it is, the action is the self-service action; otherwise it is the administrative action:</p>
+
+<pre><code>if (accounts_user_get_uid (ACCOUNTS_USER (user)) == (uid_t) uid)
+        action_id = "org.freedesktop.accounts.change-own-user-data";
+else
+        action_id = "org.freedesktop.accounts.user-administration";</code></pre>
+
+      <p>The only validation on the new name is a comma check:</p>
+
+<pre><code>if (g_utf8_strchr (real_name, -1, ',') != NULL) {
+        throw_error (context, ERROR_FAILED,
+                     "setting real name failed: real name '%s' must not contain commas",
+                     real_name);
+        return TRUE;
+}</code></pre>
+
+      <p>There is no check for a leading <code>-</code>, no check for <code>--</code>, and no check that the value could be confused with an option. The daemon then calls <code>daemon_local_check_auth()</code> with the chosen action. polkit answers “yes” because of <code>allow_any=yes</code>, and the callback runs.</p>
+
+      <p>At this point the attacker has done nothing privileged. They have only asked to change their own display name. The value they chose happens to be:</p>
+
+<pre><code>--prefix=/home/user/pfx</code></pre>
+
+      <h3>Step 2: the name becomes a root helper’s argument</h3>
+      <p>The authorized callback in <code>upstream/src/user.c</code> prepares the GECOS value and builds the command line:</p>
+
+<pre><code>if (user-&gt;gecos != NULL)
+        first_comma = g_utf8_strchr (user-&gt;gecos, -1, ',');
+
+if (first_comma != NULL) {
+        /* Preserve the existing value of the GECOS
+         * except for the first element, full name.
+         */
+        new_gecos = g_strconcat (name, first_comma, NULL);
+} else {
+        new_gecos = g_strdup (name);
+}
+
+argv[0] = "/usr/sbin/usermod";
+argv[1] = "-c";
+argv[2] = new_gecos;
+argv[3] = "--";
+argv[4] = accounts_user_get_user_name (ACCOUNTS_USER (user));
+argv[5] = NULL;</code></pre>
+
+      <p>The comma check in <code>user_set_real_name()</code> applies to the new name, not to the GECOS suffix that may already exist. If the account’s current GECOS is <code>User,,,</code>, the new GECOS becomes <code>--prefix=/home/user/pfx,,,</code>. The lab accounts are created with <code>useradd</code> and have an empty GECOS, so in the lab the value is exactly the attacker’s string. On a real account with commas already in the GECOS, the attacker has to account for the appended suffix when placing the symlink, but the injection itself still works.</p>
+
+      <p>The callback then calls <code>spawn_sync()</code> from AccountsService’s <code>upstream/src/util.c</code>:</p>
+
+<pre><code>if (!g_spawn_sync (NULL, (gchar **) argv, NULL, 0, NULL, NULL,
+                   NULL, NULL, &amp;status, error))</code></pre>
+
+      <p><code>g_spawn_sync()</code> does not invoke a shell. The <code>argv</code> array goes directly to <code>execve</code>. So metacharacters such as <code>;</code>, <code>$()</code>, or backticks have no special meaning. The only thing that matters is that <code>argv[2]</code> is a single string that begins with <code>--prefix=</code>.</p>
+
+      <p>The <code>--</code> at <code>argv[3]</code> is a normal <code>getopt</code> end-of-options marker. It protects the username at <code>argv[4]</code> from being interpreted as an option. It does not protect <code>argv[2]</code>, because <code>argv[2]</code> is the required argument of <code>-c</code>. A <code>getopt</code>-style parser will consume it as data even though it starts with <code>-</code>.</p>
+
+      <p>More importantly, <code>usermod</code> does not begin with a normal <code>getopt</code> pass.</p>
+
+      <h3>Step 3: shadow-utils scans every argv element for a prefix</h3>
+      <p>Near the start of <code>main()</code> in shadow-utils’ <code>shadow/src/usermod.c</code>, before the tool parses its normal options, it calls:</p>
+
+<pre><code>process_root_flag ("-R", argc, argv);
+prefix = process_prefix_flag ("-P", argc, argv);</code></pre>
+
+      <p>The implementation of <code>process_prefix_flag()</code> is in shadow-utils’ <code>shadow/lib/prefix_flag.c</code>:</p>
+
+<pre><code>for (int i = 0; i &lt; argc; i++) {
+        const char *val = strprefix(argv[i], "--prefix=");
+
+        if (streq(argv[i], "--prefix")
+            || val != NULL
+            || streq(argv[i], short_opt)) {
+                if (val)
+                        prefix = val;
+                else
+                        prefix = argv[++i];
+        }
+}</code></pre>
+
+      <p>This loop has no idea which arguments belong to which option. It does not know that <code>argv[1]</code> is <code>-c</code> and <code>argv[2]</code> is the argument of <code>-c</code>. It just walks the whole array looking for a prefix spelling. In the exploit, <code>argv[2]</code> is <code>--prefix=/home/user/pfx</code>, so <code>strprefix()</code> returns a pointer to <code>/home/user/pfx</code>, and that becomes the prefix.</p>
+
+      <p>The same file then sets the database paths:</p>
+
+<pre><code>passwd_db_file = xaprintf("%s/%s", prefix, PASSWD_FILE);
+pw_setdbname(passwd_db_file);
+
+group_db_file = xaprintf("%s/%s", prefix, GROUP_FILE);
+gr_setdbname(group_db_file);
+...</code></pre>
+
+      <p><code>PASSWD_FILE</code> is <code>"etc/passwd"</code>, so the passwd database path becomes <code>/home/user/pfx/etc/passwd</code>. The group and other database paths are set the same way.</p>
+
+      <p>There is a privilege-drop block immediately after the prefix is selected:</p>
+
+<pre><code>/* Drop privileges */
+if ((setregid (getgid (), getgid ()) != 0)
+    || (setreuid (getuid (), getuid ()) != 0)) {
+        ...
+        exit (EXIT_FAILURE);
+}
+
+if (streq(prefix, "") || streq(prefix, "/"))
+        return "";
+/* should we prevent symbolic link from being used as a prefix? */</code></pre>
+
+      <p>The drop is intended for setuid account-management tools. If an ordinary user runs a setuid <code>usermod</code>, the real uid is the user and the effective uid is root; <code>setreuid(getuid(), getuid())</code> drops the effective root uid. But here the caller is not an ordinary user invoking a setuid binary. The caller is the root AccountsService daemon, and it spawned <code>usermod</code> as root. The real uid and effective uid are both 0, so the “drop” keeps uid 0. It is a no-op.</p>
+
+      <p>The prefix is also checked for being absolute and for not being the empty string or <code>/</code>. <code>/home/user/pfx</code> passes both checks. The code comment about symbolic links is the missing defense: there is no <code>lstat</code>, no <code>O_NOFOLLOW</code> on the prefix, and no check that the prefix is a real directory. The prefix is just a string.</p>
+
+      <h3>Step 4: the fake database and the watcher</h3>
+      <p>Before sending the D-Bus call, the attacker prepares a directory and a symlink. The PoC in <code>report/exploit.py</code> does this in <code>build_fake_db()</code> and <code>Watcher</code>.</p>
+
+      <p>The fake root is <code>/home/user/pfxA</code>. It contains an <code>etc</code> directory with:</p>
+
+      <ul>
+        <li><code>passwd</code>: a copy of the real <code>/etc/passwd</code> with the attacker’s own line removed, and a new line for the attacker at the end with uid 0 and gid 0.</li>
+        <li><code>group</code>: a copy of the real group file, so lookups that need groups still work.</li>
+      </ul>
+
+      <p>The passwd copy is padded with a very large number of blank lines. The PoC uses one million. The padding is not needed for correctness; it is a scheduling aid. It keeps <code>usermod</code> busy parsing long enough for the attacker’s watcher thread to run before <code>usermod</code> reaches the close-and-rename stage.</p>
+
+      <p>The attacker then creates:</p>
+
+<pre><code>/home/user/pfx -&gt; /home/user/pfxA</code></pre>
+
+      <p>and starts an inotify watcher on <code>/home/user/pfxA/etc/passwd</code> for <code>IN_OPEN</code>.</p>
+
+      <p>The watcher counts opens. The first open is the account lookup. The second open is the one that matters. When the count reaches two, the watcher creates a temporary symlink whose target is <code>/</code> and atomically replaces <code>pfx</code> with it:</p>
+
+<pre><code>os.symlink("/", tmp)
+os.replace(tmp, self.link)</code></pre>
+
+      <p>After that, <code>/home/user/pfx</code> points to <code>/</code>, so the path <code>/home/user/pfx/etc/passwd</code> denotes <code>/etc/passwd</code>.</p>
+
+      <h3>Step 5: usermod opens the fake database twice</h3>
+      <p><code>usermod</code> begins by finding the account it was asked to modify. In shadow-utils’ <code>shadow/src/usermod.c</code>:</p>
+
+<pre><code>pwd = prefix_getpwnam (user_name);
+if (NULL == pwd) {
+        eprintf(_("%s: user '%s' does not exist\n"), Prog, user_name);
+        exit (E_NOTFOUND);
+}</code></pre>
+
+      <p><code>prefix_getpwnam()</code> is in shadow-utils’ <code>shadow/lib/prefix_flag.c</code>. When a prefix is set, it opens the prefixed passwd file with a plain <code>fopen()</code>:</p>
+
+<pre><code>fg = fopen(passwd_db_file, "r");
+...
+while (NULL != (pwd = fgetpwent(fg))) {
+        if (streq(name, pwd-&gt;pw_name))
+                break;
+}</code></pre>
+
+      <p>This is the first open. It reads the fake file and finds the attacker’s line with uid 0.</p>
+
+      <p>Later, <code>usermod</code> locks and opens the database for modification:</p>
+
+<pre><code>if (pw_open (O_CREAT | O_RDWR) == 0) {
+        eprintf(_("%s: cannot open %s\n"), Prog, pw_dbname());
+        fail_exit (E_PW_UPDATE, process_selinux);
+}</code></pre>
+
+      <p><code>pw_open()</code> goes through <code>commonio_open()</code> in shadow-utils’ <code>shadow/lib/commonio.c</code>:</p>
+
+<pre><code>fd = open (db-&gt;filename,
+           (db-&gt;readonly ? O_RDONLY : O_RDWR)
+           | O_NOCTTY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);</code></pre>
+
+      <p>This is the second open. It succeeds because the final component is the regular file <code>passwd</code> inside the fake directory. <code>O_NOFOLLOW</code> applies to that final component. The intermediate component <code>pfx</code> is a symlink, and symlinks in the middle of a path are followed normally. The file descriptor now refers to the fake file, and <code>commonio_open()</code> parses its contents into memory.</p>
+
+      <p>At this point the watcher sees the second <code>IN_OPEN</code> and flips the prefix. The open file descriptor is unaffected: it still points to the fake inode that was opened. But the string <code>db-&gt;filename</code> is still <code>/home/user/pfx/etc/passwd</code>, and that string now resolves to <code>/etc/passwd</code>.</p>
+
+      <p>The order matters. If the watcher flipped the prefix before the second open, <code>commonio_open()</code> would open the real <code>/etc/passwd</code> and read the real account entries, so the fake uid 0 would never enter the in-memory database. The flip has to happen after the second open. It also has to happen before <code>commonio_close()</code> resolves the path again. The watcher’s inotify event guarantees the “after open” part; the million blank lines give it time before the close.</p>
+
+      <h3>Step 6: the close path writes through the re-resolved string</h3>
+      <p><code>usermod -c</code> changes the attacker’s GECOS in the in-memory database. When <code>usermod</code> is done, it calls <code>pw_close()</code>, which reaches <code>commonio_close()</code> in shadow-utils’ <code>shadow/lib/commonio.c</code>.</p>
+
+      <p><code>commonio_close()</code> sees that the database is open and changed. It calls:</p>
+
+<pre><code>create_backup(db-&gt;filename, db-&gt;fp);</code></pre>
+
+      <p><code>db-&gt;filename</code> is the string <code>/home/user/pfx/etc/passwd</code>. After the flip, that is <code>/etc/passwd</code>. <code>create_backup()</code> creates a temporary file next to that path, copies the fake database from the already-open descriptor, and renames the temporary file to <code>/etc/passwd-</code>. The backup is therefore also the fake database, but the important target is the next one.</p>
+
+      <p>Then <code>commonio_close()</code> builds the final temporary filename:</p>
+
+<pre><code>if (stprintf_a(tmpf, "%s.cioXXXXXX", db-&gt;filename) == -1)
+        goto fail;</code></pre>
+
+      <p>Again the string resolves to <code>/etc/passwd.cioXXXXXX</code>. The process creates that temporary file, writes the modified database, flushes it, and calls:</p>
+
+<pre><code>if (rename(tmpf, db-&gt;filename) != 0)
+        goto fail;</code></pre>
+
+      <p>The rename target is <code>/etc/passwd</code>. <code>rename()</code> does not care that the process opened a different inode earlier; it replaces the directory entry named by the target string. The temporary file is created and renamed by root, so the new <code>/etc/passwd</code> is installed by root.</p>
+
+      <p>The installed file contains the attacker’s fake account line, with the GECOS that <code>usermod</code> just wrote:</p>
+
+<pre><code>user:x:0:0:--prefix=/home/user/pfx:/home/user:/bin/bash</code></pre>
+
+      <p>The attacker’s account now has uid 0 and gid 0. The account still has the attacker’s home directory and shell.</p>
+
+      <h3>Step 7: logging in as the rewritten account</h3>
+      <p><code>su user</code> asks for the user’s password and validates it the normal way. Once the password is accepted, <code>su</code> looks up the target account in <code>/etc/passwd</code> to decide which uid and gid to switch to. That lookup now returns 0 and 0. The process changes to uid 0 and gives the attacker a root shell.</p>
+
+      <p>The attacker did not need the root password, did not need to invoke a root-owned helper directly with crafted input, and did not need to exploit a kernel bug. They only needed to change their own display name and win a filesystem race against a root helper.</p>
+    </section>
+
+    <section id="execution">
+      <h2>Execution <mark>order</mark> at a glance</h2>
+      <p class="lead">Each numbered exchange is one stage of the sequence above. The attacker-controlled name becomes the prefix, and the same path string is resolved again after the database is open.</p>
+
+      <div class="diagram" id="fig-execution">
+        <div class="diagram-svg">
+          <img src="assets/execution-order.svg" alt="Mermaid sequence diagram: a user calls SetRealName; accounts-daemon checks polkit and spawns usermod; usermod scans argv, opens the fake passwd twice, the watcher flips the prefix, commonio closes and renames over /etc/passwd, and su user gives uid 0.">
+        </div>
+        <p class="label" style="margin:14px 0 0">Figure 1: execution order</p>
+      </div>
+    </section>
+
+  </main>
+
+  <aside class="minimap" aria-hidden="true"></aside>
+</div>
+
+<footer class="doc-footer">
+  <span>Matko Zlatić (@hexxit6_)</span>
+  <span>v1.0 · 2026-11-21</span>
+</footer>
+<script id="report-js">
+(() => {
+  const doc = document;
+  const keyed = new Map();
+  doc.querySelectorAll('[data-key]').forEach(el => keyed.set(el.dataset.key.toLowerCase(), el));
+  doc.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName))) return;
+    const el = keyed.get((e.key || '').toLowerCase());
+    if (!el) return;
+    e.preventDefault();
+    el.click();
+  });
+  doc.querySelectorAll('[data-action="print"]').forEach(el =>
+    el.addEventListener('click', e => { e.preventDefault(); window.print(); }));
+  window.addEventListener('beforeprint', () => doc.querySelectorAll('details:not([open])').forEach(d => {
+    d.dataset.printOpened = '1'; d.open = true;
+  }));
+  window.addEventListener('afterprint', () => doc.querySelectorAll('details[data-print-opened]').forEach(d => {
+    d.open = false; delete d.dataset.printOpened;
+  }));
+  if (!('IntersectionObserver' in window)) return;
+  const spy = container => {
+    const links = [...container.querySelectorAll('a[href^="#"]')];
+    const byTarget = new Map();
+    links.forEach(a => {
+      const id = decodeURIComponent(a.getAttribute('href').slice(1));
+      const el = id && doc.getElementById(id);
+      if (!el) return;
+      if (!byTarget.has(el)) byTarget.set(el, []);
+      byTarget.get(el).push(a);
+    });
+    if (!byTarget.size) return;
+    const order = [...byTarget.keys()].sort((a, b) =>
+      a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+    const visible = new Set();
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(en => (en.isIntersecting ? visible.add(en.target) : visible.delete(en.target)));
+      const current = order.find(el => visible.has(el));
+      if (!current) return;
+      links.forEach(a => a.classList.remove('is-active'));
+      byTarget.get(current).forEach(a => a.classList.add('is-active'));
+    }, { rootMargin: '0px 0px -65% 0px' });
+    order.forEach(el => io.observe(el));
+  };
+  doc.querySelectorAll('.toc').forEach(spy);
+})();
+(() => {
+  const map = document.querySelector('.minimap');
+  const doc = document.querySelector('main.doc');
+  if (!map || !doc || !window.ResizeObserver) return;
+  const root = document.documentElement;
+  const CELL = 2;
+  const PAD_X = 10, PAD_Y = 14;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'minimap-canvas';
+  const view = document.createElement('div');
+  view.className = 'minimap-view';
+  const tip = document.createElement('div');
+  tip.className = 'minimap-tip';
+  map.append(canvas, view, tip);
+  const FILLS = 'pre, .codeblock, mark, .sev, .status, .tag, .pill, .chip, .dot, .btn-primary, kbd, :not(pre) > code, thead th, .sevbar > span, .meter .bar > i';
+  const BOXES = '.finding, .callout, .frame, .card, .kv, .codeblock, pre, table, .sevcount, .chain > li, .stat-strip, details.disclosure, .figure img, .placeholder, .diagram';
+  const SKIP = 'script, style, .minimap, .switcher, .sr-only, [data-ascii]';
+  const clear = c => !c || c === 'transparent' || /^rgba\(.*,\s*0\)$/.test(c) || /\/\s*0\)$/.test(c);
+  let geo = null;
+  let heads = [];
+  function draw() {
+    const mw = map.clientWidth, mh = map.clientHeight;
+    if (!mw || !mh) { geo = null; return; }
+    const dr = doc.getBoundingClientRect();
+    const ds = getComputedStyle(doc);
+    const left = dr.left + scrollX + parseFloat(ds.paddingLeft);
+    const width = dr.width - parseFloat(ds.paddingLeft) - parseFloat(ds.paddingRight);
+    const pageH = root.scrollHeight;
+    const cols = Math.max(8, Math.floor((mw - 2 * PAD_X) / CELL));
+    const sx = cols * CELL / width;
+    const sy = Math.min((mh - 2 * PAD_Y) / pageH, sx);
+    const rows = Math.max(1, Math.ceil(pageH * sy / CELL));
+    geo = { sx, sy };
+    canvas.width = cols; canvas.height = rows;
+    Object.assign(canvas.style, { width: cols * CELL + 'px', height: rows * CELL + 'px', left: PAD_X + 'px', top: PAD_Y + 'px' });
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(sx / CELL, 0, 0, sy / CELL, -left * sx / CELL, 0);
+    const tx = CELL / sx, ty = CELL / sy;
+    const rect = (r, color) => { ctx.fillStyle = color; ctx.fillRect(r.left + scrollX, r.top + scrollY, r.width, r.height); };
+    for (const el of doc.querySelectorAll(FILLS)) {
+      if (el.closest(SKIP)) continue;
+      const bg = getComputedStyle(el).backgroundColor;
+      if (clear(bg)) continue;
+      for (const r of el.getClientRects()) rect(r, bg);
+    }
+    for (const el of doc.querySelectorAll(BOXES)) {
+      if (el.closest(SKIP)) continue;
+      const cs = getComputedStyle(el);
+      const line = parseFloat(cs.borderTopWidth) ? cs.borderTopColor : null;
+      if (!line || clear(line)) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.height) continue;
+      const x = r.left + scrollX, y = r.top + scrollY;
+      ctx.fillStyle = line;
+      ctx.fillRect(x, y, r.width, ty); ctx.fillRect(x, y + r.height - ty, r.width, ty);
+      ctx.fillRect(x, y, tx, r.height); ctx.fillRect(x + r.width - tx, y, tx, r.height);
+    }
+    const walker = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    const ink = new Map();
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const el = n.parentElement;
+      if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+      if (!ink.has(el)) ink.set(el, getComputedStyle(el).color);
+      ctx.fillStyle = ink.get(el);
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) {
+        if (r.width < 1) continue;
+        const h = r.height * 0.62;
+        ctx.fillRect(r.left + scrollX, r.top + scrollY + (r.height - h) / 2, r.width, h);
+      }
+    }
+    for (const f of doc.querySelectorAll('.finding[data-sev]')) {
+      const r = f.getBoundingClientRect();
+      ctx.fillStyle = getComputedStyle(f).getPropertyValue('--sev').trim() || 'currentColor';
+      ctx.fillRect(r.left + scrollX, r.top + scrollY, 2 * tx, r.height);
+    }
+    const img = ctx.getImageData(0, 0, cols, rows), d = img.data;
+    for (let i = 3; i < d.length; i += 4) d[i] = d[i] < 34 ? 0 : d[i] < 100 ? 90 : d[i] < 180 ? 170 : 255;
+    ctx.putImageData(img, 0, 0);
+    heads = [...doc.querySelectorAll('h1, section[id] > h2, h3[id], .finding[id]')]
+      .filter(el => !el.closest(SKIP) && el.getClientRects().length)
+      .map(el => ({
+        y: el.getBoundingClientRect().top + scrollY,
+        label: el.matches('.finding')
+          ? `${el.id} · ${(el.querySelector('h3') || el).textContent.trim()}`
+          : el.textContent.trim(),
+      }))
+      .sort((a, b) => a.y - b.y);
+  }
+  function updateView() {
+    if (!geo) return;
+    view.style.height = Math.max(12, innerHeight * geo.sy) + 'px';
+    view.style.transform = `translateY(${PAD_Y + scrollY * geo.sy}px)`;
+  }
+  let grab = null;
+  const topAt = clientY => (clientY - map.getBoundingClientRect().top - PAD_Y) / geo.sy;
+  const go = clientY => window.scrollTo({ top: Math.max(0, topAt(clientY - grab)), behavior: 'instant' });
+  map.addEventListener('pointerdown', e => {
+    if (!geo || e.button !== 0) return;
+    const v = view.getBoundingClientRect();
+    grab = e.clientY >= v.top && e.clientY <= v.bottom ? e.clientY - v.top : v.height / 2;
+    try { map.setPointerCapture(e.pointerId); } catch (_) {  }
+    map.classList.add('is-dragging');
+    go(e.clientY);
+    e.preventDefault();
+  });
+  map.addEventListener('pointermove', e => {
+    if (!geo) return;
+    if (grab !== null) { go(e.clientY); return; }
+    const y = topAt(e.clientY);
+    let label = '';
+    for (const h of heads) { if (h.y > y + 40) break; label = h.label; }
+    tip.textContent = label;
+    tip.style.transform = `translateY(${e.clientY - map.getBoundingClientRect().top}px)`;
+    tip.classList.toggle('is-on', !!label);
+  });
+  const release = () => { grab = null; map.classList.remove('is-dragging'); };
+  map.addEventListener('pointerup', release);
+  map.addEventListener('pointercancel', release);
+  map.addEventListener('pointerleave', () => tip.classList.remove('is-on'));
+  let ticking = false;
+  addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => { ticking = false; updateView(); });
+  }, { passive: true });
+  let timer;
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(() => { draw(); updateView(); }, 120); };
+  new ResizeObserver(schedule).observe(doc);
+  new MutationObserver(schedule).observe(root, { attributes: true, attributeFilter: ['data-scheme', 'data-variant'] });
+  addEventListener('resize', schedule);
+  addEventListener('load', schedule);
+  if (document.fonts) document.fonts.ready.then(schedule);
+  draw(); updateView();
+})();
+(() => {
+  const root = document.documentElement;
+  if (root.dataset.ascii === 'off' || !window.CanvasRenderingContext2D) return;
+  const still = (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+    root.hasAttribute('data-ascii-still') || /HeadlessChrome/.test(navigator.userAgent);
+  const FONT = 11, CW = FONT * 0.6, CH = FONT * 1.2;
+  const hash = (x, y, s) => {
+    let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1442695041);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const ease = t => t * t * (3 - 2 * t);
+  const noise = (x, y, s) => {
+    const xi = Math.floor(x), yi = Math.floor(y), u = ease(x - xi), v = ease(y - yi);
+    const a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  const fbm = (x, y, s) => noise(x, y, s) * 0.6 + noise(x * 2.03, y * 2.03, s + 7) * 0.28 + noise(x * 4.1, y * 4.1, s + 13) * 0.12;
+  const clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const RAMP = ' .·:-=+*#%@';
+  const HEX = '0123456789abcdef';
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const PATTERNS = {
+    field(i, j, t, s) {
+      const k = clamp((fbm(i * 0.055 + t * 0.05, j * 0.1 - t * 0.03, s) - 0.34) / 0.6);
+      return [RAMP[Math.min(RAMP.length - 1, Math.floor(k * RAMP.length))], k];
+    },
+    topo(i, j, t, s) {
+      const f = (x, y) => fbm(x * 0.04 + t * 0.018, y * 0.075 - t * 0.01, s) * 8;
+      const v = f(i, j), fr = v - Math.floor(v), d = Math.min(fr, 1 - fr);
+      if (d > 0.11) return hash(i, j, s) > 0.988 ? ['·', 0.5] : [' ', 0];
+      const gx = f(i + 1, j) - f(i - 1, j), gy = (f(i, j + 1) - f(i, j - 1)) * (CW / CH);
+      const ax = Math.abs(gx), ay = Math.abs(gy);
+      const ch = ax > ay * 2.2 ? '|' : ay > ax * 2.2 ? '-' : (gx * gy > 0 ? '\\' : '/');
+      return [ch, 1 - d / 0.11 * 0.6];
+    },
+    hex(i, j, t, s) {
+      const g = i % 3;
+      if (g === 2) return [' ', 0];
+      const b = (i / 3) | 0;
+      const tick = Math.floor(t * 0.7 + hash(b, j, s) * 9);
+      const byte = (hash(b, j * 31 + tick, s) * 256) | 0;
+      const k = clamp((fbm(b * 0.16 + t * 0.035, j * 0.22, s + 3) - 0.4) / 0.45);
+      return [HEX[g === 0 ? byte >> 4 : byte & 15], k];
+    },
+    wave(i, j, t, s, cols, rows) {
+      const x = i * CW, y = j * CH, w = cols * CW, h = rows * CH;
+      const r1 = Math.hypot(x - w * (0.25 + hash(1, 1, s) * 0.2), y - h * 0.3);
+      const r2 = Math.hypot(x - w * (0.7 + hash(2, 2, s) * 0.2), y - h * 0.75);
+      const k = clamp((Math.sin(r1 * 0.085 - t * 1.1) + Math.sin(r2 * 0.06 - t * 0.8)) * 0.3 + 0.35);
+      return [RAMP[Math.min(RAMP.length - 1, Math.floor(k * RAMP.length))], k];
+    },
+    rain(i, j, t, s, cols, rows) {
+      if (hash(i, 2, s) > 0.3) return [' ', 0];
+      const speed = 1.2 + hash(i, 0, s) * 2.4, len = 5 + hash(i, 1, s) * 12;
+      const d = (t * speed + hash(i, 3, s) * (rows + len)) % (rows + len) - j;
+      if (d < 0 || d > len) return [' ', 0];
+      return ['01'[(hash(i, j + Math.floor(t * 3), s) * 2) | 0], d < 1 ? 1 : 1 - d / len];
+    },
+    dither(i, j, t, s, cols, rows) {
+      const g = (i / cols) * 0.8 + (1 - j / rows) * 0.2 + Math.sin(t * 0.4 + j * 0.15 + i * 0.03) * 0.05;
+      const th = (BAYER[(j % 4) * 4 + (i % 4)] + 0.5) / 16;
+      if (g < th) return [' ', 0];
+      return [g > th + 0.4 ? '#' : g > th + 0.2 ? '+' : ':', 0.35 + g * 0.65];
+    },
+  };
+  const FADES = {
+    none: () => 1,
+    right: (u) => ease(clamp((u - 0.1) / 0.9)),
+    left: (u) => ease(clamp((0.9 - u) / 0.9)),
+    top: (u, v) => ease(clamp((0.95 - v) / 0.95)),
+    bottom: (u, v) => ease(clamp((v - 0.05) / 0.95)),
+    corner: (u, v) => ease(clamp(1 - Math.hypot(1 - u, v * 0.85) / 1.1)),
+    radial: (u, v) => ease(clamp(1 - Math.hypot(u - 0.5, v - 0.5) * 1.8)),
+    edges: (u, v) => ease(clamp(Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) * 2.4 - 0.2)),
+    gutters: (u) => ease(clamp(Math.abs(u - 0.5) * 2.6 - 0.45)),
+  };
+  const SEV_STRENGTH = { critical: 0.75, high: 0.62, medium: 0.5, low: 0.4, info: 0.3 };
+  const items = [];
+  function mount(host, opts) {
+    const cv = document.createElement('canvas');
+    cv.className = 'ascii-canvas';
+    cv.setAttribute('aria-hidden', 'true');
+    host.prepend(cv);
+    const it = Object.assign({ host, cv, ctx: cv.getContext('2d'), visible: true, cols: 0, rows: 0 }, opts);
+    items.push(it);
+    resize(it);
+    return it;
+  }
+  function resize(it) {
+    if (it.host.classList.contains('ascii-hero') && getComputedStyle(it.host).position === 'absolute') {
+      const hero = document.querySelector('.doc-hero');
+      if (hero) it.host.style.height = Math.round(hero.offsetTop + hero.offsetHeight + 140) + 'px';
+    }
+    const w = it.cv.clientWidth, h = it.cv.clientHeight;
+    const scale = Math.min(2, Math.max(1.5, window.devicePixelRatio || 1));
+    it.cv.width = Math.max(1, Math.round(w * scale));
+    it.cv.height = Math.max(1, Math.round(h * scale));
+    it.scale = scale;
+    it.cols = Math.ceil(w / CW);
+    it.rows = Math.ceil(h / CH);
+    it.color = null;
+  }
+  function colorOf(it) {
+    const cs = getComputedStyle(it.tone === 'sev' ? it.sevEl || it.host : root);
+    const v = it.tone === 'sev' ? cs.getPropertyValue('--sev') : it.tone === 'accent' ? cs.getPropertyValue('--accent') : cs.getPropertyValue('--ascii');
+    return (v || '').trim() || getComputedStyle(root).color;
+  }
+  function draw(it, t) {
+    const { ctx, cols, rows, scale } = it;
+    if (!cols || !rows) return;
+    if (!it.color) {
+      it.color = colorOf(it);
+      it.font = `${FONT}px ${getComputedStyle(root).getPropertyValue('--font-mono') || 'monospace'}`;
+    }
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.clearRect(0, 0, cols * CW + CW, rows * CH + CH);
+    ctx.font = it.font;
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = it.color;
+    const pat = PATTERNS[it.pattern] || PATTERNS.field;
+    for (let j = 0; j < rows; j++) {
+      const v = (j + 0.5) / rows;
+      for (let i = 0; i < cols; i++) {
+        const [ch, k] = pat(i, j, t, it.seed, cols, rows);
+        if (ch === ' ' || k <= 0) continue;
+        const u = (i + 0.5) / cols;
+        let a = k * it.strength;
+        for (const f of it.fades) a *= f(u, v);
+        if (a < 0.035) continue;
+        ctx.globalAlpha = Math.round(a * 8) / 8 || 0.06;
+        ctx.fillText(ch, i * CW, j * CH);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  function options(el, defaults) {
+    const d = el.dataset;
+    return {
+      pattern: d.ascii in PATTERNS ? d.ascii : defaults.pattern,
+      fades: (d.asciiFade || defaults.fade || 'none').split(/\s+/).map(f => FADES[f] || FADES.none),
+      tone: d.asciiTone || defaults.tone || 'muted',
+      strength: parseFloat(d.asciiStrength) || defaults.strength || 0.5,
+      seed: parseInt(d.asciiSeed, 10) || defaults.seed || 7,
+      speed: defaults.speed || 1,
+    };
+  }
+  document.querySelectorAll('[data-ascii]').forEach((el, n) => {
+    if (el === root) return;
+    mount(el, options(el, { pattern: 'field', seed: 11 + n * 17 }));
+  });
+  document.querySelectorAll('.finding[data-sev] > .finding-head').forEach((head, n) => {
+    const f = head.parentElement, sev = f.dataset.sev;
+    const holder = document.createElement('div');
+    holder.className = 'ascii-corner';
+    holder.setAttribute('aria-hidden', 'true');
+    head.prepend(holder);
+    mount(holder, { pattern: 'hex', fades: [FADES.corner], tone: 'sev', sevEl: f,
+                    strength: SEV_STRENGTH[sev] || 0.3, seed: 101 + n * 29, speed: 0.6 });
+  });
+  if (!items.length) return;
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      const it = items.find(x => x.cv === e.target);
+      if (it) it.visible = e.isIntersecting;
+    }));
+    items.forEach(it => io.observe(it.cv));
+  }
+  const t0 = performance.now();
+  const now = () => (still ? 0 : (performance.now() - t0) / 1000);
+  const drawAll = (all) => items.forEach(it => (all || it.visible) && draw(it, now() * it.speed + it.seed % 10));
+  let last = 0;
+  const loop = ts => {
+    if (ts - last > 80 && !document.hidden) { last = ts; drawAll(false); }
+    requestAnimationFrame(loop);
+  };
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(es => es.forEach(e => {
+      const it = items.find(x => x.host === e.target);
+      if (it) { resize(it); draw(it, now() * it.speed + it.seed % 10); }
+    }));
+    items.forEach(it => ro.observe(it.host));
+  }
+  new MutationObserver(() => { items.forEach(it => { it.color = null; }); drawAll(true); })
+    .observe(root, { attributes: true, attributeFilter: ['data-scheme', 'data-variant'] });
+  if (document.fonts) document.fonts.ready.then(() => { items.forEach(resize); drawAll(true); });
+  addEventListener('beforeprint', () => { items.forEach(it => { it.color = null; }); drawAll(true); });
+  drawAll(true);
+  if (!still) requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
